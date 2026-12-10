@@ -1,7 +1,9 @@
-import logging 
+import logging
+import time
 from dataclasses import dataclass
 from typing import Optional
 from django.conf import settings
+from core.services.interview_session_service import InterviewSessionService
 from core.services.pipeline_service import PipelineService, ResolutionError
 
 logger = logging.getLogger(__name__)
@@ -11,7 +13,8 @@ HELP_TEXT = (
     "AI-HRMS bot\n\n"
     "Send one of these:\n"
     "  run <candidate> ; <job>  -> screen + interview questions\n"
-    "  get <candidate> ; <job>  -> fetch the latest stored results\n\n"
+    "  get <candidate> ; <job>  -> fetch the latest stored results\n"
+    "  send <candidate> ; <job>  -> send the interview to the candidate\n\n"
     "Candidate and job can be an id or a name.\n"
     "Examples:\n"
     "  run Jane Doe ; Backend Engineer\n"
@@ -35,7 +38,7 @@ class WhatsAppService:
         if not text or text.lower() == "help":
             return ParsedCommand(action="help")
         first_word, _, rest = text.partition(" ")
-        if first_word.lower() in ("run", "get"):
+        if first_word.lower() in ("run", "get", "send"):
             action = first_word.lower()
             text = rest.strip()
 
@@ -64,7 +67,7 @@ class WhatsAppService:
         return ParsedCommand(
             action=action, candidate_ref=candidate_ref, job_ref=job_ref)
     @staticmethod
-    def handle(parsed: ParsedCommand) -> str :
+    def handle(parsed: ParsedCommand, from_number: str = "") -> str :
         if parsed.action == "help":
             return HELP_TEXT
         if parsed.error:
@@ -74,6 +77,22 @@ class WhatsAppService:
             job = PipelineService.resolve_job(parsed.job_ref)
         except ResolutionError as exc:
             return "⚠️ " + str(exc)
+
+        if parsed.action == "send":
+            if not WhatsAppService.can_send():
+                return "Twilio is not configured, so I can't message the candidate."
+            try:
+                session, invite = InterviewSessionService.send_invite(
+                    candidate, job, hr_number=from_number
+                )
+            except ValueError as exc:
+                return "⚠️ " + str(exc)
+            WhatsAppService.send("whatsapp:" + session.candidate_number, invite)
+            return (
+                f"✅ Interview sent to {candidate.full_name} "
+                f"({session.total_questions} questions). I'll message you when it's scored."
+            )
+
         try:
             if parsed.action == "get":
                 screening, questions = PipelineService.latest(candidate, job)
@@ -116,7 +135,9 @@ class WhatsAppService:
     def send(to_number: str, text: str) -> None:
         from twilio.rest import Client
         client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
-        for piece in splitMessage(text):
+        for index, piece in enumerate(splitMessage(text)):
+            if index > 0:
+                time.sleep(3)
             client.messages.create(
                 body=piece,
                 from_=settings.TWILIO_WHATSAPP_FROM,
@@ -158,6 +179,3 @@ def _format_questions(candidate, job, questions) -> str:
         + block("Behavioral", questions.behavioral_questions) + "\n"
         + block("Follow-up", questions.follow_up_questions)
     )
-
-
-

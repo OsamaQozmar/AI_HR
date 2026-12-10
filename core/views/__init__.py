@@ -25,4 +25,5 @@ __all__ = [
     "get_interview_session",
     "record_answer",
     "evaluate_interview",
+    "TwilioWhatsAppWebhookView"
 ]
