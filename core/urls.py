@@ -2,7 +2,7 @@
 from django.urls import path
 
 from core import views
-from core .views import TwilioWhatsAppWebhookView
+from core.views import TwilioWhatsAppWebhookView
 
 urlpatterns = [
     path("departments/", views.create_department, name="create-department"),
@@ -19,6 +19,11 @@ urlpatterns = [
         views.get_interview_question_set,
         name="view-interview-questions",
     ),
+    # --- Interview (HRMS-201) ---
+    path("interviews/send/", views.send_interview, name="send-interview"),
+    path("interviews/<int:pk>/", views.get_interview_session, name="interview-session-detail"),
+    path("interviews/<int:pk>/answer/", views.record_answer, name="record-answer"),
+    path("interviews/<int:pk>/evaluate/", views.evaluate_interview, name="evaluate-interview"),
 
     path(
         "whatsapp/webhook/",
