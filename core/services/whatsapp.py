@@ -1,10 +1,7 @@
 import logging 
 from dataclasses import dataclass
-from turtle import title
 from typing import Optional
 from django.conf import settings
-from twilio import rest
-from core.models import candidate
 from core.services.pipeline_service import PipelineService, ResolutionError
 
 logger = logging.getLogger(__name__)
@@ -37,10 +34,10 @@ class WhatsAppService:
         text = (body or "").strip()
         if not text or text.lower() == "help":
             return ParsedCommand(action="help")
-        first_word,_rest = text.partition(" ")
+        first_word, _, rest = text.partition(" ")
         if first_word.lower() in ("run", "get"):
             action = first_word.lower()
-            text =  _rest.strip()
+            text = rest.strip()
 
         else:
             action = None
@@ -91,29 +88,16 @@ class WhatsAppService:
         
         return WhatsAppService.format_results(candidate, job, screening, questions)
     
+     
     @staticmethod
     def format_results(candidate, job, screening, questions) -> str:
         text = _format_screening(candidate, job, screening)
         if questions is not None:
             text += "\n\n" + _format_questions(candidate, job, questions)
+        else:
+            text += "\n\nNo interview questions: the candidate was rejected at screening."
         return text
-    def _format_screening(candidate, job, screening) -> str:
-        strengths = ", ".join(screening.strengths) if screening.strengths else "—"
-        missing = ", ".join(screening.missing_skills) if screening.missing_skills else "—"
 
-        # Show 85 instead of 85.0 when the score has no decimals.
-        score = screening.score
-        if float(score).is_integer():
-            score = int(score)
-
-        return (
-            f"*Screening* — {candidate.full_name} / {job.title}\n"
-            f"Score: {score}/100\n"
-            f"Recommendation: {screening.get_recommendation_display()}\n"
-            f"Strengths: {strengths}\n"
-            f"Missing skills: {missing}\n"
-            f"Summary: {screening.summary or '—'}"
-        )
     @staticmethod
     def is_slow(parsed: ParsedCommand) -> bool:
         """Return True if the screening job is expected to take a while."""
@@ -124,9 +108,9 @@ class WhatsAppService:
         """Return True if the Twilio client is configured and can send messages."""
         return bool(
             settings.TWILIO_ACCOUNT_SID
-                and settings.TWILIO_AUTH_TOKEN
-                and settings.TWILIO_WHATSAPP_FROM
-    )
+            and settings.TWILIO_AUTH_TOKEN
+            and settings.TWILIO_WHATSAPP_FROM
+        )
 
     @staticmethod
     def send(to_number: str, text: str) -> None:
@@ -140,20 +124,40 @@ class WhatsAppService:
             )
 
 
+def _format_screening(candidate, job, screening) -> str:
+    strengths = ", ".join(screening.strengths) if screening.strengths else "—"
+    missing = ", ".join(screening.missing_skills) if screening.missing_skills else "—"
+
+    # Show 85 instead of 85.0 when the score has no decimals.
+    score = screening.score
+    if float(score).is_integer():
+        score = int(score)
+
+    return (
+        f"*Screening* — {candidate.full_name} / {job.title}\n"
+        f"Score: {score}/100\n"
+        f"Recommendation: {screening.get_recommendation_display()}\n"
+        f"Strengths: {strengths}\n"
+        f"Missing skills: {missing}\n"
+        f"Summary: {screening.summary or '—'}"
+    )
+
+
 def _format_questions(candidate, job, questions) -> str:
 
     def block(title, items):
-                """Format one group of questions as a numbered list."""
-                if not items:
-                    return f"{title}:\n  —"
-                lines = "\n".join(f"  {number}. {q}" for number, q in enumerate(items, start=1))
-                return f"{title}:\n{lines}"
+        """Format one group of questions as a numbered list."""
+        if not items:
+            return f"{title}:\n  —"
+        lines = "\n".join(f"  {number}. {q}" for number, q in enumerate(items, start=1))
+        return f"{title}:\n{lines}"
 
     return (
-                f"*Interview questions* — {candidate.full_name} / {job.title}\n"
-                + block("Technical", questions.technical_questions) + "\n"
-                + block("Behavioral", questions.behavioral_questions) + "\n"
-                + block("Follow-up", questions.follow_up_questions)
-        )
+        f"*Interview questions* — {candidate.full_name} / {job.title}\n"
+        + block("Technical", questions.technical_questions) + "\n"
+        + block("Behavioral", questions.behavioral_questions) + "\n"
+        + block("Follow-up", questions.follow_up_questions)
+    )
+
 
 
