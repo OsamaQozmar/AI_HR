@@ -4,6 +4,9 @@ from .interview_question_set import InterviewQuestionSet
 from .job_position import JobPosition
 from .resume import Resume
 from .screening_result import ScreeningResult
+from .interview_session import InterviewSession
+from .interview_answer import InterviewAnswer
+from .answer_evaluation import AnswerEvaluation
 
 __all__ = [
     "Candidate",
@@ -12,4 +15,7 @@ __all__ = [
     "JobPosition",
     "Resume",
     "ScreeningResult",
+    "InterviewSession",
+    "InterviewAnswer",
+    "AnswerEvaluation",
 ]
