@@ -3,7 +3,6 @@ from django.urls import path
 
 from core import views
 from core.views import TwilioWhatsAppWebhookView
-
 urlpatterns = [
     path("departments/", views.create_department, name="create-department"),
     path("job-positions/", views.create_job_position, name="create-job-position"),
