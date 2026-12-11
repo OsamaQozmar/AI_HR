@@ -40,9 +40,8 @@ def run_pipeline_in_background(to_number: str, parsed) -> None:
 
 def run_evaluation_in_background(session_id: int) -> None:
     close_old_connections()
-    session = None
+    session = InterviewSession.objects.get(pk=session_id)
     try:
-        session = InterviewSession.objects.select_related("candidate").get(pk=session_id)
         evaluation = InterviewSessionService.evaluate(session)
         WhatsAppService.send(
             session.hr_number,
@@ -50,11 +49,10 @@ def run_evaluation_in_background(session_id: int) -> None:
         )
     except Exception:  # noqa: BLE001
         logger.exception("Background interview evaluation failed")
-        if session is not None and session.hr_number:
-            WhatsAppService.send(
-                session.hr_number,
-                f"⚠️ Evaluation failed for {session.candidate.full_name}.",
-            )
+        WhatsAppService.send(
+            session.hr_number,
+            f"⚠️ Evaluation failed for {session.candidate.full_name}.",
+        )
     finally:
         close_old_connections()
 
