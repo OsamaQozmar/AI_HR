@@ -40,10 +40,10 @@ class InterviewEvaluationFlow(Flow[InterviewEvaluationState]):
     def _persist(self, session):
         output = self.state.evaluation_output or {}
 
-        try:
-            interview_score = float(output.get("interview_score", 0))
-        except (TypeError, ValueError):
-            interview_score = 0.0
+        if "interview_score" not in output:
+            raise ValueError("The evaluation has no interview_score.")
+
+        interview_score = float(output["interview_score"])
         interview_score = max(0.0, min(100.0, interview_score))
 
         screening = session.screening_result
