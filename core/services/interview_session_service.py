@@ -1,5 +1,6 @@
 import re
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -60,6 +61,8 @@ class InterviewSessionService:
             for text in items or []:
                 questions.append({"category": category, "text": text})
 
+        questions = questions[:settings.INTERVIEW_MAX_QUESTIONS]
+
         session = InterviewSession.objects.create(
             candidate=candidate,
             job_position=job_position,
@@ -95,25 +98,28 @@ class InterviewSessionService:
         """Handle one candidate message. Return {"reply": str, "finished": bool}."""
         text = (text or "").strip()
 
-        if session.status == "invited":
-            if text.lower() == "start":
-                session.status = "in_progress"
-                session.started_at = timezone.now()
-                session.save()
-                return {
-                    "reply": InterviewSessionService.format_question(session),
-                    "finished": False,
-                }
-            return {"reply": "Reply START when you're ready.", "finished": False}
+        with transaction.atomic():
+            InterviewSession.objects.select_for_update().get(pk=session.pk)
+            session.refresh_from_db()
 
-        if session.status == "in_progress":
-            if not text:
-                return {
-                    "reply": InterviewSessionService.format_question(session),
-                    "finished": False,
-                }
+            if session.status == "invited":
+                if text.lower() == "start":
+                    session.status = "in_progress"
+                    session.started_at = timezone.now()
+                    session.save()
+                    return {
+                        "reply": InterviewSessionService.format_question(session),
+                        "finished": False,
+                    }
+                return {"reply": "Reply START when you're ready.", "finished": False}
 
-            with transaction.atomic():
+            if session.status == "in_progress":
+                if not text:
+                    return {
+                        "reply": InterviewSessionService.format_question(session),
+                        "finished": False,
+                    }
+
                 question = session.questions[session.current_index]
                 InterviewAnswer.objects.create(
                     session=session,
@@ -129,17 +135,17 @@ class InterviewSessionService:
                     session.completed_at = timezone.now()
                 session.save()
 
-            if finished:
+                if finished:
+                    return {
+                        "reply": "Thank you, that's everything. HR will be in touch.",
+                        "finished": True,
+                    }
                 return {
-                    "reply": "Thank you, that's everything. HR will be in touch.",
-                    "finished": True,
+                    "reply": InterviewSessionService.format_question(session),
+                    "finished": False,
                 }
-            return {
-                "reply": InterviewSessionService.format_question(session),
-                "finished": False,
-            }
 
-        raise ValueError("This interview is not active.")
+            raise ValueError("This interview is not active.")
 
     @staticmethod
     def evaluate(session):
