@@ -5,6 +5,7 @@ from typing import Optional
 from django.conf import settings
 from core.services.interview_session_service import InterviewSessionService
 from core.services.pipeline_service import PipelineService, ResolutionError
+from core.models import InterviewSession
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,16 @@ class WhatsAppService:
                 )
             except ValueError as exc:
                 return "⚠️ " + str(exc)
-            WhatsAppService.send("whatsapp:" + session.candidate_number, invite)
+
+            try:
+                WhatsAppService.send("whatsapp:" + session.candidate_number, invite)
+
+            except Exception as exc:
+                session.status = InterviewSession.Status.CANCELLED
+                session.save(update_fields=["status"])
+
+                return f"Invite not delivered: {exc}"
+
             return (
                 f"✅ Interview sent to {candidate.full_name} "
                 f"({session.total_questions} questions). I'll message you when it's scored."
@@ -113,7 +123,7 @@ class WhatsAppService:
         text = _format_screening(candidate, job, screening)
         if questions is not None:
             text += "\n\n" + _format_questions(candidate, job, questions)
-        else:
+        elif screening.recommendation == "reject":
             text += "\n\nNo interview questions: the candidate was rejected at screening."
         return text
 
